@@ -208,13 +208,16 @@ def caminhos(video, cfg):
         "traducao": os.path.join(trabalho, "traducao.json"),
         "mp4": os.path.join(pasta, nome + "_PTBR.mp4"),
         "srt": os.path.join(pasta, nome + "_PTBR.srt"),
+        "sincronia": os.path.join(trabalho, "sincronia.json"),
     }
 
 
 def estado(video, cfg):
-    """dublado | traduzido | transcrito | novo"""
+    """srt_editado | dublado | traduzido | transcrito | novo"""
     c = caminhos(video, cfg)
     if os.path.exists(c["mp4"]):
+        if os.path.exists(c["srt"]) and os.path.getmtime(c["srt"]) > os.path.getmtime(c["mp4"]) + 1:
+            return "srt_editado"  # legenda salva depois do vídeo: o usuário corrigiu algo
         return "dublado"
     if os.path.exists(c["traducao"]):
         return "traduzido"
@@ -700,6 +703,74 @@ def escrever_srt(colocadas, path):
     return path
 
 
+_TEMPO_SRT = re.compile(r"(\d+):(\d{1,2}):(\d{1,2})[,.](\d{1,3})")
+
+
+def ler_srt(path):
+    """Lê uma legenda .srt (UTF-8 ou ANSI) e devolve [(início, fim, texto)] em ordem de tempo."""
+    with open(path, "rb") as f:
+        bruto = f.read()
+    for cod in ("utf-8-sig", "cp1252", "latin-1"):  # latin-1 nunca falha
+        try:
+            texto = bruto.decode(cod)
+            break
+        except UnicodeDecodeError:
+            continue
+    texto = texto.replace("\r\n", "\n").replace("\r", "\n")
+    blocos = []
+    for bloco in re.split(r"\n[ \t]*\n", texto.strip()):
+        linhas = bloco.split("\n")
+        for k, linha in enumerate(linhas):
+            tempos = list(_TEMPO_SRT.finditer(linha)) if "-->" in linha else []
+            if len(tempos) >= 2:
+                a, b = ((int(h) * 3600 + int(m) * 60 + int(sg) + int(ms.ljust(3, "0")) / 1000)
+                        for h, m, sg, ms in (t.groups() for t in tempos[:2]))
+                fala = " ".join(x.strip() for x in linhas[k + 1:] if x.strip())
+                fala = re.sub(r"<[^>]+>|\{\\[^}]*\}", "", fala)  # tags <i>, {\an8}...
+                blocos.append((a, b, " ".join(fala.split())))
+                break
+    return sorted(blocos, key=lambda x: x[0])
+
+
+def importar_srt(video, cfg):
+    """Usa a legenda (possivelmente editada) como nova tradução do vídeo.
+    Falas cujo horário não mudou voltam ao tempo da fala original (guardado em sincronia.json),
+    para que atrasos da dublagem anterior não fiquem congelados; falas com horário novo usam o da legenda.
+    Devolve (total de falas, falas alteradas)."""
+    cam = caminhos(video, cfg)
+    if not os.path.exists(cam["srt"]):
+        raise ErroDublagem("Legenda (.srt) não encontrada.")
+    blocos = ler_srt(cam["srt"])
+    if not blocos:
+        raise ErroDublagem("A legenda está vazia ou num formato não reconhecido.")
+    sinc = {}
+    if os.path.exists(cam["sincronia"]):
+        sinc = {e["srt_ms"]: e for e in carregar_json(cam["sincronia"])}
+    trad = carregar_json(cam["traducao"]) if os.path.exists(cam["traducao"]) else {"segments": []}
+    antigos = trad.get("segments", [])
+    novos, alteradas, sem_par = [], 0, 0
+    for a, b, fala in blocos:
+        e = sinc.get(int(round(a * 1000)))
+        if e:
+            novos.append({"start": e["start"], "end": e["end"], "text": e["text"], "pt": fala})
+            alteradas += fala != " ".join(e["pt"].split())
+        else:  # horário mudou ou fala nova: vale o tempo da legenda
+            orig = " ".join(s["text"] for s in antigos if s["start"] < b and s["end"] > a)
+            novos.append({"start": round(a, 3), "end": round(b, 3), "text": orig, "pt": fala})
+            alteradas += 1
+            sem_par += 1
+    # falas da dublagem anterior que sumiram da legenda (as de horário mudado já contaram acima)
+    casadas = len(novos) - sem_par
+    removidas = max(len(sinc) - casadas - sem_par, 0)
+    os.makedirs(cam["trabalho"], exist_ok=True)
+    if os.path.exists(cam["traducao"]):
+        shutil.copy(cam["traducao"], os.path.join(cam["trabalho"], "traducao.antes_da_legenda.json"))
+    trad["segments"] = sorted(novos, key=lambda s: s["start"])
+    trad["da_legenda"] = True
+    salvar_json(cam["traducao"], trad)
+    return len(novos), alteradas + removidas
+
+
 def gerar_video(video, wav, saida, audio_principal="portugues", legenda=None):
     if audio_principal not in ("portugues", "original", "somente_portugues"):
         raise ValueError("Áudio principal inválido")
@@ -752,6 +823,9 @@ def finalizar(video, cfg, ctx):
     wav, colocadas = montar(video, segs, falas, cam, cfg, ctx)
     ctx.progresso(0.96, "Gerando o MP4")
     srt = escrever_srt(colocadas, cam["srt"]) if cfg.legendas else None
+    # Guarda, para cada legenda, o tempo da fala original: permite refazer a partir do .srt editado.
+    salvar_json(cam["sincronia"], [{"srt_ms": int(round(a * 1000)), "start": s["start"], "end": s["end"],
+                                    "text": s["text"], "pt": s["pt"]} for s, (a, b, _) in zip(segs, colocadas)])
     gerar_video(video, wav, cam["mp4"], cfg.audio_principal, srt)
     os.remove(wav)
     if cfg.limpar_temporarios:
@@ -861,6 +935,21 @@ class Lote:
                     if st == "dublado" and self.cfg.pular_dublados:
                         self.resumo["pulados"] += 1
                         self.ev.status(v, "✔ já dublado")
+                        continue
+                    if st == "srt_editado":
+                        try:
+                            total, alt = importar_srt(v, self.cfg)
+                        except Exception as e:
+                            self._erro(v, e)
+                            continue
+                        self.log(f"[{os.path.basename(v)}] Legenda editada: {alt} alteração(ões), {total} fala(s) "
+                                 "na legenda; refazendo a dublagem com ela.")
+                        if self.modo == "completo":
+                            self.ev.status(v, "na fila da voz")
+                            fila.put(v)
+                        else:
+                            self.resumo["preparados"] += 1
+                            self.ev.status(v, "✎ pronto p/ revisar")
                         continue
                     if self.modo == "completo" and st == "traduzido":
                         self.ev.status(v, "na fila da voz")

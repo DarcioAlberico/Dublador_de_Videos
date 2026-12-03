@@ -30,7 +30,22 @@ JANELA DE REVISAO
   - "Original" toca o trecho do video; "Portugues" toca como vai ficar.
   - "Substituir em todas" corrige um termo no video inteiro e (opcional) guarda no glossario.
   - Atalhos: Ctrl+Enter = proxima fala, Ctrl+S = salvar.
-  Botao direito na lista: refazer traducao, refazer tudo, assistir, mostrar na pasta.
+  Botao direito na lista: refazer traducao, refazer tudo, assistir, mostrar na pasta,
+  editar legenda, refazer dublagem com a legenda.
+
+CORRIGIR UM VIDEO JA DUBLADO PELA LEGENDA (.srt)
+  1. Abra NomeDoVideo_PTBR.srt (botao direito > "Editar legenda", ou em qualquer editor de
+     legendas, como o Subtitle Edit, ou no Bloco de Notas).
+  2. Corrija o texto e salve. Tambem da para:
+     - apagar um bloco inteiro: a fala sai da dublagem;
+     - mudar o horario de um bloco: a fala passa a comecar nesse horario.
+     Os lances podem ficar em notacao (Cf3, O-O): a voz le por extenso.
+  3. Volte ao Dublador: o video aparece como "legenda editada". Clique em "Dublar tudo" (refaz todos
+     os videos com legenda editada) ou, no botao direito, "Refazer dublagem com a legenda".
+  So a voz e o video sao refeitos (nada de transcrever ou traduzir de novo). As falas cujo horario
+  voce nao mexeu voltam ao tempo da fala original, entao atrasos da dublagem anterior se corrigem.
+  A traducao anterior fica guardada em _trabalho\...\traducao.antes_da_legenda.json.
+  Videos dublados antes desta versao tambem funcionam, mas usam os horarios da propria legenda.
 
 XADREZ
   - Lances como "2.Cf3 Cc6" ou "Nf3+" sao convertidos para a voz ler "2. Cavalo f3, Cavalo c6",
