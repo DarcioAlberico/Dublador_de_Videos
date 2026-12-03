@@ -1,0 +1,21 @@
+# Ambiente e caches
+venv/
+__pycache__/
+*.pyc
+
+# Dados locais do usuário (config.json pode conter a chave da API do Claude)
+config.json
+logs/
+
+# Saídas de build (o executável vai para os Releases do GitHub)
+build/
+dist/
+*.zip
+build_log.txt
+empacotar/icone_previa.png
+
+# Resultados de dublagem, caso alguém rode dentro da pasta do projeto
+Dublados/
+*_PTBR.mp4
+*_PTBR.srt
+*.parcial.mp4

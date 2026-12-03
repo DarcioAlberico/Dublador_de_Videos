@@ -1,0 +1,68 @@
+# Correcoes aplicadas automaticamente depois da traducao (Google e Claude).
+# Formato: texto errado = texto certo   (uma por linha; maiusculas/minusculas tanto faz)
+# Frases mais longas sao aplicadas primeiro. Linhas com # sao ignoradas.
+# Dica: na janela de revisao, "Substituir em todas" pode acrescentar linhas aqui.
+
+# Pecas
+cavaleiro = cavalo
+cavaleiros = cavalos
+o cavaleiro = o cavalo
+rainha = dama
+rainhas = damas
+penhor = peão
+penhores = peões
+
+# Roque
+fazer castelo = rocar
+fazer o castelo = rocar
+fazem castelo = fazem o roque
+fazem o castelo = fazem o roque
+faz castelo = faz o roque
+faça o castelo = faça o roque
+fez o castelo = fez o roque
+fez castelo = fez o roque
+castelo na ala do rei = roque pequeno
+castelo na ala da dama = roque grande
+castelo na ala da rainha = roque grande
+castelar = rocar
+castelou = rocou
+castelando = rocando
+castelamento = roque
+o castelo = a torre
+castelos = torres
+
+# Taticas e conceitos
+um alfinete = uma cravada
+o alfinete = a cravada
+o cravada = a cravada
+alfinete = cravada
+alfinetes = cravadas
+alfinetado = cravado
+alfinetada = cravada
+alfinetar = cravar
+garfo real = garfo de rei e dama
+cheque = xeque
+cheque-mate = xeque-mate
+xeque mate = xeque-mate
+arquivo aberto = coluna aberta
+arquivos abertos = colunas abertas
+arquivo semiaberto = coluna semiaberta
+arquivo semi-aberto = coluna semiaberta
+no arquivo d = na coluna d
+no arquivo e = na coluna e
+no arquivo c = na coluna c
+no arquivo f = na coluna f
+no arquivo h = na coluna h
+no arquivo g = na coluna g
+no arquivo a = na coluna a
+no arquivo b = na coluna b
+jogo final = final
+jogo intermediário = meio-jogo
+estagnação = afogamento
+impasse = afogamento
+
+# Aberturas
+Defesa da Sicília = Defesa Siciliana
+Siciliano = Siciliana
+Gambito da Rainha = Gambito da Dama
+Defesa Francês = Defesa Francesa

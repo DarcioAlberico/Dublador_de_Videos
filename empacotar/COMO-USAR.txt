@@ -1,0 +1,32 @@
+DUBLADOR - dubla videos de xadrez para portugues do Brasil
+==========================================================
+
+INSTALACAO
+  1. Descompacte o arquivo .zip em qualquer pasta (ex.: Documentos\Dublador).
+     Nao rode de dentro do .zip.
+  2. Abra Dublador.exe. Na primeira vez ele oferece criar um atalho na Area de Trabalho.
+  Nao precisa instalar Python nem ffmpeg: tudo ja vem na pasta.
+
+REQUISITOS
+  - Windows 10 ou 11 de 64 bits.
+  - Internet: para traduzir, gerar a voz e, na primeira transcricao, baixar o modelo do
+    Whisper (~460 MB no "small", ~1,5 GB no "medium"; baixa uma vez so por computador).
+  - Uns 2 GB livres em disco.
+
+USO
+  Arraste uma pasta com videos para a lista e clique em "Dublar tudo".
+  Para revisar antes: "So preparar traducoes", duplo clique em cada video, depois "Dublar tudo".
+  O resultado fica na pasta "Dublados" ao lado de cada video (NomeDoVideo_PTBR.mp4 e .srt).
+  Detalhes no LEIA-ME.txt dentro da pasta _internal.
+
+ONDE FICAM AS CONFIGURACOES
+  config.json, glossario.txt e a pasta logs ficam ao lado do Dublador.exe.
+  Se a pasta nao permitir gravacao (ex.: Arquivos de Programas), ficam em %LOCALAPPDATA%\Dublador.
+
+LINHA DE COMANDO (opcional)
+  dublar-cli.exe PASTA [--so-preparar] [--voz francisca] [--modelo small] [--tradutor claude] ...
+  dublar-cli.exe --help mostra todas as opcoes.
+
+AVISO DO WINDOWS
+  Na primeira vez o Windows pode mostrar "O Windows protegeu o computador" (SmartScreen), porque o
+  programa nao tem assinatura digital. Clique em "Mais informacoes" e depois em "Executar assim mesmo".

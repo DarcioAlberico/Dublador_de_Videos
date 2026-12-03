@@ -1,0 +1,68 @@
+DUBLADOR - dubla videos de xadrez para portugues do Brasil (um ou dezenas de uma vez)
+====================================================================================
+
+Requisitos: Python 3.10+, ffmpeg no PATH e internet (traducao e voz).
+Instalar (uma vez so): clique duas vezes em instalar.bat. Ele cria o atalho "Dublador" na Area de Trabalho.
+
+COMO USAR (janela "Dublador")
+  1. Arraste uma PASTA (subpastas incluidas) ou videos para a lista, ou use "+ Pasta..." / "+ Videos...".
+  2. Escolha voz, velocidade e tradutor. "Ouvir" toca uma amostra (ja com lances de xadrez).
+  3. Dois jeitos de trabalhar:
+     a) "Dublar tudo": faz tudo sozinho. Bom para deixar rodando a noite
+        (marque "Desligar o computador ao terminar", se quiser).
+     b) Com revisao (recomendado para os primeiros videos):
+        - "So preparar traducoes": transcreve e traduz todos os videos.
+        - Duplo clique em cada video "pronto p/ revisar" para corrigir a traducao.
+        - "Dublar tudo": gera as vozes usando as traducoes revisadas.
+  Da para revisar os videos que ja ficaram prontos enquanto os outros ainda estao sendo preparados.
+
+RESULTADO
+  Por padrao numa pasta "Dublados" ao lado de cada video (ou numa pasta fixa, se escolher):
+    NomeDoVideo_PTBR.mp4   video com a dublagem (e o audio original como 2a faixa, se escolhido)
+    NomeDoVideo_PTBR.srt   legenda em portugues (tambem vai dentro do MP4)
+    _trabalho\             transcricao e traducao de cada video (pode apagar depois de pronto)
+  Videos ja dublados sao pulados. Se o computador desligar ou voce cancelar, e so clicar em
+  "Dublar tudo" de novo: o que ja foi feito e reaproveitado.
+
+JANELA DE REVISAO
+  - Coluna "Tempo": avisa quando a frase em portugues provavelmente nao cabe no tempo do original
+    (amarelo = sera acelerada; vermelho = encurte a frase).
+  - "Original" toca o trecho do video; "Portugues" toca como vai ficar.
+  - "Substituir em todas" corrige um termo no video inteiro e (opcional) guarda no glossario.
+  - Atalhos: Ctrl+Enter = proxima fala, Ctrl+S = salvar.
+  Botao direito na lista: refazer traducao, refazer tudo, assistir, mostrar na pasta.
+
+XADREZ
+  - Lances como "2.Cf3 Cc6" ou "Nf3+" sao convertidos para a voz ler "2. Cavalo f3, Cavalo c6",
+    "Cavalo f3 xeque"; O-O vira "roque" e O-O-O "grande roque". A legenda mantem a notacao.
+  - glossario.txt corrige termos que o tradutor erra (cavaleiro -> cavalo, alfinete -> cravada...).
+  - O Whisper recebe vocabulario de xadrez para reconhecer melhor lances e nomes de aberturas.
+
+TRADUTOR
+  Google (gratis): rapido, mas erra termos de xadrez com mais frequencia (o glossario ajuda).
+  Claude (pago): entende o contexto de xadrez, usa a terminologia brasileira, escreve lances em
+    notacao portuguesa e encurta frases para caber no tempo. Precisa de uma chave da API
+    (console.anthropic.com). Custo aproximado: alguns centavos de dolar por video de 10 minutos.
+    Se a chave falhar, aquele video e traduzido pelo Google e o registro avisa.
+
+TEMPO (CPU Ryzen 5 3600, modelo medium)
+  A transcricao e a parte lenta: ~1 a 2x a duracao do video. Enquanto um video e transcrito,
+  o anterior ja ganha voz, entao o lote anda sem esperas. "small" e ~3x mais rapido, com mais erros.
+
+REGISTRO
+  Cada lote grava um arquivo em logs\ (botao "Registro..."). Se algo ficar parado por 15 minutos,
+  o registro guarda onde o programa estava, para diagnostico.
+
+LINHA DE COMANDO (opcional)
+  dublar.bat PASTA [--so-preparar] [--voz francisca] [--velocidade 10] [--tradutor claude]
+             [--modelo small|medium|large-v3] [--idioma en] [--saida PASTA] [--refazer]
+             [--audio-principal portugues|original|somente_portugues] [--sem-legendas]
+             [--fundo 0.15] [--sons-pausas]
+  Para o Claude pela linha de comando, defina a variavel ANTHROPIC_API_KEY.
+
+EXECUTAVEL PARA OUTRAS MAQUINAS
+  gerar_exe.bat gera dist\Dublador-Windows.zip (~185 MB): pasta portatil com Dublador.exe,
+  dublar-cli.exe e o ffmpeg embutido. Em outra maquina basta descompactar e abrir Dublador.exe
+  (Windows 10/11 64 bits; nao precisa de Python nem ffmpeg). Instrucoes em empacotar\COMO-USAR.txt.
+  Para gerar de novo depois de mudar o codigo: rode gerar_exe.bat (precisa do venv e do
+  C:\ffmpeg\ffmpeg.exe; outro caminho: defina a variavel DUBLADOR_FFMPEG).

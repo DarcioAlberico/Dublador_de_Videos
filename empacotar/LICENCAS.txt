@@ -1,0 +1,16 @@
+Componentes de terceiros incluidos no Dublador
+==============================================
+
+FFmpeg (ffmpeg.exe, pasta _internal\ffmpeg)
+  Build estatico de https://github.com/BtbN/FFmpeg-Builds (versao N-117967-g4de67e8746-20241130).
+  Licenca: GNU GPL v3 (build com --enable-gpl --enable-version3). O codigo-fonte do FFmpeg esta em
+  https://ffmpeg.org/download.html e a receita da build em https://github.com/BtbN/FFmpeg-Builds.
+
+Bibliotecas Python (pasta _internal), cada uma com sua propria licenca:
+  faster-whisper (MIT), CTranslate2 (MIT), ONNX Runtime (MIT), tokenizers (Apache 2.0),
+  PyAV (BSD), numpy (BSD), edge-tts (LGPL v3), aiohttp (Apache 2.0), anthropic (MIT),
+  requests (Apache 2.0), tkinterdnd2 / tkdnd (MIT / BSD), Python (PSF).
+
+Modelos Whisper: baixados na primeira transcricao de https://huggingface.co/Systran (MIT).
+Voz: servico de leitura em voz alta do Microsoft Edge (requer internet).
+Traducao: Google Translate (gratis) ou API do Claude, da Anthropic (opcional, requer chave).
