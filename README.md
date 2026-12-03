@@ -54,6 +54,9 @@ Usa `C:\ffmpeg\ffmpeg.exe`; para outro caminho, defina a variável `DUBLADOR_FFM
 | `empacotar/` | spec do PyInstaller, ícone, licenças de terceiros e instruções do executável |
 | `test_*.py` | testes automáticos |
 
-## Licenças de terceiros
+## Licença
 
-O executável inclui o FFmpeg (GPL v3) e bibliotecas de código aberto; veja [`empacotar/LICENCAS.txt`](empacotar/LICENCAS.txt).
+O código do Dublador é distribuído sob a [licença MIT](LICENSE).
+
+O executável inclui também o FFmpeg (GPL v3) e outras bibliotecas de código aberto, cada uma com a sua
+própria licença; veja [`empacotar/LICENCAS.txt`](empacotar/LICENCAS.txt).
