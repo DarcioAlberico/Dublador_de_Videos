@@ -36,8 +36,8 @@ IDIOMAS = {"Detectar automaticamente": "", "Inglês": "en", "Espanhol": "es", "A
 TRADUTORES = {"Google (grátis)": "google", "Claude (melhor para xadrez, pago)": "claude"}
 AUDIOS_PRINCIPAIS = {"Somente português do Brasil": "somente_portugues", "Português do Brasil": "portugues",
                      "Áudio original": "original"}
-ROTULOS = {"dublado": "✔ dublado", "traduzido": "✎ pronto p/ revisar", "transcrito": "transcrito",
-           "novo": "na fila"}
+ROTULOS = {"dublado": "✔ dublado", "srt_editado": "✎ legenda editada", "traduzido": "✎ pronto p/ revisar",
+           "transcrito": "transcrito", "novo": "na fila"}
 FINAIS = ("✔ dublado", "✎ pronto p/ revisar", "✖ erro", "cancelado")
 AMOSTRA = "Olá! Esta é a voz que vai narrar o seu vídeo de xadrez. 1.e4 e5 2.Cf3 Cc6 3.Bb5, e as brancas fazem O-O."
 CARACTERES_POR_SEGUNDO = 15.5  # ritmo médio das vozes em português, para estimar se a fala cabe
@@ -120,6 +120,7 @@ class App(Base):
         self.after(100, self._ler_fila)
         self.after(1000, self._relogio)
         self.protocol("WM_DELETE_WINDOW", self._fechar)
+        self.bind("<FocusIn>", self._ao_focar)
         if dublar.CONGELADO and not self.cfg.atalho_perguntado:
             self.after(1200, self._oferecer_atalho)
 
@@ -517,6 +518,12 @@ class App(Base):
             cam["mp4"] if os.path.exists(cam["mp4"]) else v))
         m.add_separator()
         sel = list(self.lista.selection())
+        tem_srt = [x for x in sel if os.path.exists(dublar.caminhos(x, self._ler_opcoes())["srt"])]
+        m.add_command(label="Editar legenda (.srt)…", command=lambda: self._editar_srt(cam["srt"]),
+                      state="normal" if os.path.exists(cam["srt"]) else "disabled")
+        m.add_command(label=f"Refazer dublagem com a legenda ({len(tem_srt)})",
+                      state="normal" if tem_srt and livre and not self.lote else "disabled",
+                      command=lambda: self._refazer_pela_legenda(tem_srt))
         m.add_command(label=f"Refazer tradução ({len(sel)})", state="normal" if livre else "disabled",
                       command=lambda: self._refazer(sel, "traducao"))
         m.add_command(label=f"Refazer tudo – transcrição e tradução ({len(sel)})",
@@ -669,10 +676,39 @@ class App(Base):
                 self.fila.put(("chamar", lambda: self.bt_ouvir.configure(state="normal")))
         threading.Thread(target=tarefa, daemon=True).start()
 
-    def _iniciar(self, modo):
+    def _editar_srt(self, srt):
+        """Abre a legenda no programa associado a .srt (ou no Bloco de Notas)."""
+        messagebox.showinfo(
+            "Editar legenda",
+            "Corrija o texto das falas e salve o arquivo.\n\n"
+            "• Apagar um bloco inteiro tira aquela fala da dublagem.\n"
+            "• Mudar o horário de um bloco faz a fala começar no novo horário.\n"
+            "• Os lances podem ficar em notação (Cf3, O-O): a voz lê por extenso.\n\n"
+            "Depois volte aqui: o vídeo aparece como “✎ legenda editada” e é refeito em “Dublar tudo”.",
+            parent=self)
+        try:
+            os.startfile(srt)
+        except OSError:
+            subprocess.Popen(["notepad", srt])
+
+    def _refazer_pela_legenda(self, videos):
+        """Marca as legendas como editadas e dubla de novo só esses vídeos."""
+        cfg = self._ler_opcoes()
+        agora = time.time() + 2
+        for v in videos:
+            os.utime(dublar.caminhos(v, cfg)["srt"], (agora, agora))
+        self._iniciar("completo", videos)
+
+    def _ao_focar(self, e):
+        """Ao voltar para a janela (ex.: depois de editar uma legenda), atualiza as situações."""
+        if e.widget is self and not self.lote:
+            self._atualizar_estados()
+            self._atualizar_resumo()
+
+    def _iniciar(self, modo, videos=None):
         if self.lote:
             return
-        videos = list(self.lista.get_children())
+        videos = videos or list(self.lista.get_children())
         if not videos:
             messagebox.showinfo("Dublador", "Adicione vídeos ou uma pasta.", parent=self)
             return

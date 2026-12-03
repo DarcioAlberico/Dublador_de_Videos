@@ -137,5 +137,77 @@ class ArquivosTest(unittest.TestCase):
         self.assertEqual((c.voz, c.velocidade, c.legendas), ("francisca", 10, False))
 
 
+class LegendaTest(unittest.TestCase):
+    def test_ler_srt_formatos(self):
+        conteudo = ("1\r\n00:00:01,500 --> 00:00:03,000\r\n<i>Olá,</i>\r\nmundo!\r\n\r\n"
+                    "00:01:02.25 --> 00:01:04.000\r\n{\\an8}Lance Cf3.\r\n\r\n"
+                    "3\r\n00:00:05,000 --> 00:00:06,000\r\nÇédilha\r\n")
+        with tempfile.TemporaryDirectory() as d:
+            for cod in ("utf-8-sig", "cp1252"):
+                p = os.path.join(d, f"{cod}.srt")
+                with open(p, "wb") as f:
+                    f.write(conteudo.encode(cod))
+                with self.subTest(cod=cod):
+                    self.assertEqual(dublar.ler_srt(p), [(1.5, 3.0, "Olá, mundo!"), (5.0, 6.0, "Çédilha"),
+                                                         (62.25, 64.0, "Lance Cf3.")])
+
+    def _video_dublado(self, d):
+        """Monta o estado de um vídeo já dublado: tradução, sincronia, legenda e MP4."""
+        v = os.path.join(d, "aula.mp4")
+        cfg = dublar.Config()
+        c = dublar.caminhos(v, cfg)
+        os.makedirs(c["trabalho"])
+        segs = [{"start": 1.0, "end": 3.0, "text": "Hello.", "pt": "Olá."},
+                {"start": 4.0, "end": 6.0, "text": "Knight to f3.", "pt": "Cavaleiro para f3."},
+                {"start": 7.0, "end": 9.0, "text": "Thanks.", "pt": "Obrigado."}]
+        dublar.salvar_json(c["traducao"], {"segments": segs})
+        colocadas = [(1.0, 2.0, "Olá."), (4.6, 6.0, "Cavaleiro para f3."), (7.3, 8.5, "Obrigado.")]  # 2ª e 3ª atrasadas
+        dublar.salvar_json(c["sincronia"], [{"srt_ms": int(round(a * 1000)), "start": s["start"], "end": s["end"],
+                                             "text": s["text"], "pt": s["pt"]} for s, (a, _, _) in zip(segs, colocadas)])
+        dublar.escrever_srt(colocadas, c["srt"])
+        open(c["mp4"], "w").close()
+        antigo = os.path.getmtime(c["mp4"]) - 60
+        os.utime(c["srt"], (antigo, antigo))
+        return v, cfg, c
+
+    def test_estado_detecta_legenda_editada(self):
+        with tempfile.TemporaryDirectory() as d:
+            v, cfg, c = self._video_dublado(d)
+            self.assertEqual(dublar.estado(v, cfg), "dublado")
+            novo = os.path.getmtime(c["mp4"]) + 30
+            os.utime(c["srt"], (novo, novo))
+            self.assertEqual(dublar.estado(v, cfg), "srt_editado")
+
+    def test_importar_mantem_tempo_original_e_aplica_edicoes(self):
+        with tempfile.TemporaryDirectory() as d:
+            v, cfg, c = self._video_dublado(d)
+            with open(c["srt"], encoding="utf-8") as f:
+                srt = f.read()
+            srt = srt.replace("Cavaleiro para f3.", "Cavalo para f3.")            # texto corrigido
+            srt = srt.replace("00:00:07,300 --> 00:00:08,500\nObrigado.",        # horário mudado
+                              "00:00:07,800 --> 00:00:09,000\nValeu!")
+            with open(c["srt"], "w", encoding="utf-8") as f:
+                f.write(srt)
+            total, alteradas = dublar.importar_srt(v, cfg)
+            segs = dublar.carregar_json(c["traducao"])["segments"]
+            self.assertEqual((total, alteradas), (3, 2))
+            # fala só com texto corrigido volta ao tempo da fala ORIGINAL (4.0), não ao atrasado (4.6)
+            self.assertEqual((segs[1]["start"], segs[1]["pt"], segs[1]["text"]), (4.0, "Cavalo para f3.", "Knight to f3."))
+            # fala com horário mudado usa o horário da legenda e recupera o original pelo tempo
+            self.assertEqual((segs[2]["start"], segs[2]["pt"], segs[2]["text"]), (7.8, "Valeu!", "Thanks."))
+            self.assertTrue(os.path.exists(os.path.join(c["trabalho"], "traducao.antes_da_legenda.json")))
+
+    def test_importar_bloco_apagado_tira_a_fala(self):
+        with tempfile.TemporaryDirectory() as d:
+            v, cfg, c = self._video_dublado(d)
+            with open(c["srt"], encoding="utf-8") as f:
+                blocos = f.read().strip().split("\n\n")
+            with open(c["srt"], "w", encoding="utf-8") as f:
+                f.write("\n\n".join([blocos[0], blocos[2]]) + "\n")
+            total, alteradas = dublar.importar_srt(v, cfg)
+            pts = [s["pt"] for s in dublar.carregar_json(c["traducao"])["segments"]]
+        self.assertEqual((total, alteradas, pts), (2, 1, ["Olá.", "Obrigado."]))
+
+
 if __name__ == "__main__":
     unittest.main()

@@ -16,6 +16,9 @@ o áudio original como segunda faixa e legenda em português.
   “grande roque”; glossário corrige termos que o tradutor erra (cavaleiro → cavalo, alfinete → cravada…);
   o Whisper recebe vocabulário de xadrez.
 - **Sincronia**: quando a fala em português é mais longa, a voz é gerada mais rápida para caber no tempo original.
+- **Corrigir pela legenda**: edite o `NomeDoVideo_PTBR.srt` em qualquer editor (texto, horários ou apague falas)
+  e clique em *Dublar tudo*: os vídeos com legenda editada são refeitos com as correções. Falas cujo horário
+  não foi mexido voltam ao tempo da fala original, então atrasos da dublagem anterior não ficam congelados.
 - **Resultado**: `NomeDoVideo_PTBR.mp4` (+ `.srt`) numa pasta `Dublados` ao lado de cada vídeo, volume normalizado (-16 LUFS).
 - Opções salvas, registro por lote, impede a suspensão do Windows e pode desligar o PC ao terminar.
 
