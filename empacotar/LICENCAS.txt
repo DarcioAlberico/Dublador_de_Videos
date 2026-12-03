@@ -1,3 +1,5 @@
+Dublador: codigo sob a licenca MIT (arquivo LICENSE do repositorio).
+
 Componentes de terceiros incluidos no Dublador
 ==============================================
 
