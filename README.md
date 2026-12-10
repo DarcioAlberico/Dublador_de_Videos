@@ -56,6 +56,7 @@ Usa `C:\ffmpeg\ffmpeg.exe`; para outro caminho, defina a variável `DUBLADOR_FFM
 | `glossario.txt` | correções aplicadas depois da tradução (`errado = certo`) |
 | `empacotar/` | spec do PyInstaller, ícone, licenças de terceiros e instruções do executável |
 | `test_*.py` | testes automáticos |
+| `DubStudio/` | **DubStudio Local**, um programa à parte (PySide6, WhisperX, NLLB/Gemini, voz Kokoro local): player com dublagem durante o vídeo, fila de pastas, glossário de xadrez e exportação de traduções (CSV/TMX) e do glossário para o PGN Tradutor Pro. Ver [`DubStudio/README.md`](DubStudio/README.md) |
 
 ## Licença
 

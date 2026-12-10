@@ -1,0 +1,20 @@
+# Ambiente, runtime e modelos baixados por instalar.bat (ficam só no computador)
+.venv/
+runtime/
+bin/
+models/
+__pycache__/
+.pytest_cache/
+
+# Preferências locais do usuário
+configuracoes.json
+
+# Vídeos, legendas e exportações geradas
+Videos_de_Xadrez/
+*.mp4
+*.srt
+*.vtt
+*.bak
+pares_traducao.csv
+glossario_pgn_tradutor.csv
+*.tmx
