@@ -38,7 +38,7 @@ from dubstudio.ui.settings_dialog import SettingsDialog
 from dubstudio.ui.style import APP_STYLE
 from dubstudio.dubbing import Timing, dub, speech_windows
 from dubstudio.live_voice import LiveVoiceWorker
-from dubstudio.subtitles import load_subtitles, save_srt
+from dubstudio.subtitles import backup_subtitle, load_subtitles, save_srt
 from dubstudio.transcriber import transcribe
 from dubstudio.translator import detect_subtitle_language, translate_file
 from dubstudio.gemini_translator import translate_file_gemini
@@ -142,6 +142,8 @@ class DubStudio(QMainWindow):
         self.subtitle_files: list[Path | None] = [None]
         self.video_fullscreen = False
         self.process_started = 0.0
+        self.review_dialog = None
+        self.review_stop_at: int | None = None   # fim do trecho tocado pela janela de revisão (ms)
         self.settings = load_settings()
         self.setWindowTitle("DubStudio Local")
         self.resize(1280, 800)
@@ -329,6 +331,10 @@ class DubStudio(QMainWindow):
         self.translate_button.setToolTip("Traduz a legenda carregada mantendo os mesmos timecodes")
         self.translate_button.clicked.connect(self.start_translation)
         side.addWidget(self.translate_button)
+        self.review_button = QPushButton("Revisar legenda…")
+        self.review_button.setToolTip("Original e tradução lado a lado, com avisos do que conferir antes de dublar")
+        self.review_button.clicked.connect(self.open_review)
+        side.addWidget(self.review_button)
 
         side.addSpacing(8)
         side.addWidget(QLabel("<b>3. Dublagem PT-BR</b>"))
@@ -588,6 +594,10 @@ class DubStudio(QMainWindow):
         if not self.video:
             QMessageBox.information(self, "Selecione um vídeo", "Escolha o vídeo antes de gerar a legenda.")
             return
+        if self.target_language.currentData() and not self._confirm_new_translation(
+            self.video.with_name(self.video.stem + ".pt-BR.srt")
+        ):
+            return
         video = self.video
         model = self.whisper_model.currentText()
         language = self.source_language.currentData() or None
@@ -611,6 +621,7 @@ class DubStudio(QMainWindow):
             if target:
                 if detected != target:
                     archived = video.with_name(video.stem + f".{detected}.srt")
+                    backup_subtitle(archived)
                     original.replace(archived)
                     return self._translate_with_selected_engine(
                         archived, video.with_name(video.stem + ".pt-BR.srt"), detected,
@@ -618,6 +629,7 @@ class DubStudio(QMainWindow):
                         translation_engine, gemini_key, chess,
                     )
             named = video.with_name(video.stem + f".{detected}.srt")
+            backup_subtitle(named)
             original.replace(named)
             return named
         self._run(task, self._transcription_done)
@@ -646,6 +658,8 @@ class DubStudio(QMainWindow):
                 return
         source_path = self.subtitle
         output = self.video.with_name(self.video.stem + ".pt-BR.srt") if self.video else source_path.with_name(source_path.stem + ".pt-BR.srt")
+        if not self._confirm_new_translation(output):
+            return
         translation_engine = self.translation_engine.currentData()
         gemini_key = self.gemini_key.text()
         chess = self.chess_mode.isChecked()
@@ -657,6 +671,16 @@ class DubStudio(QMainWindow):
             )
         self._run(task, self._transcription_done)
 
+    def _confirm_new_translation(self, output: Path) -> bool:
+        """Traduzir de novo troca a legenda PT-BR, que pode ter sido revisada: pergunta antes."""
+        if not output.exists():
+            return True
+        return QMessageBox.question(
+            self, "Traduzir de novo",
+            f"{output.name} já existe e pode ter sido revisada.\n"
+            "Traduzir de novo e substituir? A versão atual fica guardada numa cópia .bak.",
+        ) == QMessageBox.Yes
+
     def _translation_engine_changed(self):
         online = self.translation_engine.currentData() == "gemini"
         self.transcribe_form.setRowVisible(self.gemini_key, online)
@@ -665,6 +689,7 @@ class DubStudio(QMainWindow):
     def _translate_with_selected_engine(
         self, source_path, output, source, status, percent, engine="local", gemini_key="", chess=False
     ):
+        backup_subtitle(output)
         if engine == "gemini":
             return translate_file_gemini(
                 source_path, output, source, gemini_key, status, percent, chess=chess,
@@ -698,6 +723,13 @@ class DubStudio(QMainWindow):
 
         tools = bar.addMenu("&Ferramentas")
         action(tools, "Dublar pasta inteira…", self.open_batch, "Ctrl+B")
+        tools.addSeparator()
+        action(tools, "Revisar legenda…", self.open_review, "Ctrl+R",
+               tip="Original e tradução lado a lado, com avisos do que conferir antes de dublar")
+        action(tools, "Exportar pacote de revisão por IA…", self.export_review_pack,
+               tip="Tabelas e instruções para uma IA revisar as legendas de uma pasta de aulas")
+        action(tools, "Importar revisão da IA…", self.import_review_pack,
+               tip="Aplica as respostas do pacote de revisão sobre as legendas")
         tools.addSeparator()
         action(tools, "Glossário de xadrez…", self.open_glossary, "Ctrl+G")
         action(tools, "Adicionar correção rápida…", self.quick_correction, "Ctrl+Shift+G")
@@ -835,13 +867,125 @@ class DubStudio(QMainWindow):
         if not changed:
             self.status.setText("O glossário não mudou nenhuma fala desta legenda.")
             return
-        backup = self.subtitle.with_name(self.subtitle.name + ".bak")
-        if not backup.exists():
-            save_srt(cues, backup)
+        backup = backup_subtitle(self.subtitle)
         save_srt(fixed, self.subtitle)
         self._set_subtitle(self.subtitle)
         self.status.setText(f"Glossário reaplicado: {changed} falas corrigidas (cópia anterior em {backup.name}). "
                             "Exporte o MP4 de novo para atualizar a dublagem.")
+
+    # ---------- revisão da legenda ----------
+    def open_review(self):
+        if self.review_dialog is not None:
+            self.review_dialog.raise_()
+            self.review_dialog.activateWindow()
+            return
+        if self.thread is not None:
+            QMessageBox.information(self, "Revisar legenda", "Espere o processo atual terminar.")
+            return
+        if not self._subtitle_is_portuguese():
+            QMessageBox.information(self, "Revisar legenda", "Abra uma aula que tenha a legenda traduzida (aula.pt-BR.srt).")
+            return
+        from dubstudio.translation_pairs import find_original
+        from dubstudio.ui.review_dialog import ReviewDialog
+        original, language = find_original(self.subtitle) or (None, None)
+        try:
+            dialog = ReviewDialog(self.subtitle, original, language, self, self._timing())
+        except (OSError, ValueError) as exc:
+            QMessageBox.warning(self, "Revisar legenda", str(exc))
+            return
+        video = self.video
+        dialog.play_requested.connect(lambda start, end: self._play_excerpt(video, start, end))
+        dialog.saved.connect(self._review_saved)
+        dialog.closed.connect(self._review_closed)
+        dialog.setAttribute(Qt.WA_DeleteOnClose)
+        self.review_dialog = dialog
+        dialog.show()
+
+    def _play_excerpt(self, video: Path | None, start: float, end: float):
+        if video is None or self.video != video:
+            self.status.setText("O player está em outra aula; volte para a aula em revisão para ver o trecho.")
+            return
+        self.review_stop_at = None
+        self.player.setPosition(round(start * 1000))
+        self.review_stop_at = round(end * 1000) + 300
+        self.player.play()
+
+    def _review_saved(self, path: str):
+        if self.subtitle == Path(path):
+            self._set_subtitle(self.subtitle)
+        self.status.setText("Legenda revisada salva. Exporte o MP4 (ou use Dublar pasta inteira) para atualizar a dublagem.")
+
+    def _review_closed(self):
+        self.review_dialog = None
+        self.review_stop_at = None
+
+    def _lessons_folder(self) -> str:
+        if self.playlist:
+            return str(self._common_folder(self.playlist))
+        return str(self.video.parent) if self.video else self.settings.last_folder
+
+    def export_review_pack(self):
+        from dubstudio.review import export_pack
+        folder = QFileDialog.getExistingDirectory(self, "Pasta das aulas com as duas legendas", self._lessons_folder())
+        if not folder:
+            return
+        target = QFileDialog.getExistingDirectory(self, "Pasta (vazia) para o pacote de revisão")
+        if not target:
+            return
+        try:
+            report = export_pack(folder, target)
+        except (OSError, ValueError) as exc:
+            QMessageBox.warning(self, "Pacote de revisão", str(exc))
+            return
+        skipped = "\n\nFicaram de fora:\n" + "\n".join(report.skipped[:8]) if report.skipped else ""
+        if not report.lessons:
+            QMessageBox.information(self, "Pacote de revisão",
+                                    "Não encontrei aulas com aula.en.srt e aula.pt-BR.srt nessa pasta." + skipped)
+            return
+        QMessageBox.information(self, "Pacote de revisão", (
+            f"{report.lessons} aulas, {report.cues} falas, {report.parts} tabelas.\n\n"
+            "Peça à IA para seguir INSTRUCOES.md e gravar as respostas na pasta respostas. "
+            "Depois use Ferramentas → Importar revisão da IA." + skipped))
+        self._open_path(Path(target))
+
+    def import_review_pack(self):
+        from dubstudio.review import import_pack
+        if self.review_dialog is not None:
+            QMessageBox.information(self, "Importar revisão", "Feche a janela Revisar legenda antes de importar.")
+            return
+        target = QFileDialog.getExistingDirectory(self, "Pasta do pacote de revisão")
+        if not target:
+            return
+        try:
+            results, _ = import_pack(target, write=False)
+        except (OSError, ValueError) as exc:
+            QMessageBox.warning(self, "Importar revisão", str(exc))
+            return
+        ready = [r for r in results if r.state == "pronta"]
+        problems = [f"{r.lesson}: {r.warnings[0] if r.warnings else r.state}"
+                    for r in results if r.state in ("incompleta", "mudou", "erro")]
+        pending = "\n\nAinda não dá para aplicar:\n" + "\n".join(problems[:8]) if problems else ""
+        if not ready:
+            QMessageBox.information(self, "Importar revisão", "Nenhuma aula nova para aplicar." + pending)
+            return
+        if QMessageBox.question(self, "Importar revisão", (
+            f"{len(ready)} aulas prontas: {sum(r.changed for r in ready)} falas traduzidas e "
+            f"{sum(r.original_changed for r in ready)} originais corrigidas, "
+            f"{sum(len(r.removed) for r in ready)} falas inventadas removidas.\n\n"
+            "Aplicar? As legendas atuais ficam guardadas em cópias .bak." + pending)
+        ) != QMessageBox.Yes:
+            return
+        results, suggestions = import_pack(target)
+        applied = sum(r.state == "aplicada" for r in results)
+        failed = [f"{r.lesson}: {r.warnings[-1]}" for r in results if r.state == "erro"]
+        if self.subtitle and self.subtitle.exists():
+            self._set_subtitle(self.subtitle)
+        message = f"{applied} aulas atualizadas. Use Dublar pasta inteira para refazer a dublagem delas."
+        if suggestions:
+            message += f"\n\nA IA sugeriu {len(suggestions)} trocas para o glossário; confira nas respostas antes de adicionar."
+        if failed:
+            message += "\n\nCom erro:\n" + "\n".join(failed[:8])
+        QMessageBox.information(self, "Importar revisão", message)
 
     def reimport_substitutions(self):
         try:
@@ -885,6 +1029,7 @@ class DubStudio(QMainWindow):
         QMessageBox.information(self, "Atalhos de teclado", (
             "Espaço — tocar / pausar\nF11 — tela cheia (Esc sai)\n"
             "Ctrl+O — abrir vídeo\nCtrl+Shift+O — abrir pasta de aulas\nCtrl+L — importar legenda\n"
+            "Ctrl+R — revisar legenda (F4 próximo aviso, F5 ver no vídeo)\n"
             "Ctrl+B — dublar pasta inteira\nCtrl+E — exportar traduções (CSV / TMX)\n"
             "Ctrl+G — glossário\nCtrl+Shift+G — correção rápida\n"
             "Ctrl+, — preferências\nCtrl+Q — sair"
@@ -901,6 +1046,9 @@ class DubStudio(QMainWindow):
         if self.thread is not None and QMessageBox.question(
             self, "DubStudio", "Um processo ainda está rodando. Fechar mesmo assim?"
         ) != QMessageBox.Yes:
+            event.ignore()
+            return
+        if self.review_dialog is not None and not self.review_dialog.close():
             event.ignore()
             return
         if self.live_button.isChecked():
@@ -1011,7 +1159,7 @@ class DubStudio(QMainWindow):
         if not self.video or not self.subtitle:
             QMessageBox.information(self, "Arquivos necessários", "Selecione um vídeo e uma legenda SRT ou VTT.")
             return
-        default = self.video.with_name(self.video.stem + "_DUBLADO.mp4")
+        default = self.video.with_name(self.video.stem + self.settings.output_suffix + ".mp4")
         name, _ = QFileDialog.getSaveFileName(self, "Salvar vídeo dublado", str(default), "Vídeo MP4 (*.mp4)")
         if not name:
             return
@@ -1096,6 +1244,9 @@ class DubStudio(QMainWindow):
             self._play_live_at(self.player.position())
 
     def _position(self, position: int):
+        if self.review_stop_at is not None and position >= self.review_stop_at:
+            self.review_stop_at = None
+            self.player.pause()
         if self.live_button.isChecked():
             if abs(position - self.last_position) > 1200:
                 self.dub_player.stop()

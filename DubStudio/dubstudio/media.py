@@ -33,6 +33,28 @@ def duration(path: str | Path) -> float:
     return float(json.loads(result.stdout)["format"]["duration"])
 
 
+def check_dub(video: str | Path, dubbed: str | Path, tolerance: float = 2.0) -> str | None:
+    """Confere um vídeo dublado com o original. Devolve o problema encontrado, ou None se está tudo certo."""
+    try:
+        result = run([
+            executable("ffprobe"), "-v", "error", "-show_entries", "format=duration:stream=codec_type",
+            "-of", "json", str(dubbed),
+        ], capture=True)
+        data = json.loads(result.stdout)
+        length = float(data["format"]["duration"])
+    except (subprocess.CalledProcessError, KeyError, ValueError):
+        return "arquivo incompleto ou ilegível"
+    kinds = [stream.get("codec_type") for stream in data.get("streams", [])]
+    if "video" not in kinds:
+        return "sem imagem"
+    if "audio" not in kinds:
+        return "sem áudio"
+    expected = duration(video)
+    if abs(expected - length) > tolerance:
+        return f"duração diferente do original ({length:.0f} s em vez de {expected:.0f} s)"
+    return None
+
+
 def extract_audio(video: str | Path, wav: str | Path) -> None:
     run([executable("ffmpeg"), "-y", "-i", str(video), "-vn", "-ac", "1", "-ar", "16000", str(wav)])
 

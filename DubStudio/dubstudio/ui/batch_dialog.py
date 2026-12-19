@@ -14,16 +14,22 @@ from PySide6.QtWidgets import (
     QSpinBox, QTableWidget, QTableWidgetItem, QVBoxLayout,
 )
 
-from ..pipeline import Cancelled, JobOptions, existing_transcript, find_videos, output_path, process_video
+from ..media import check_dub
+from ..pipeline import (
+    Cancelled, JobOptions, dub_is_outdated, existing_transcript, existing_translation, find_videos,
+    output_path, process_video,
+)
 from ..settings import ENGINES, VOICES, Settings
 
 COL_CHECK, COL_NAME, COL_STATE, COL_PROGRESS = range(4)
 
 
 def describe(video: Path, suffix: str) -> str:
+    if dub_is_outdated(video, suffix):
+        return "↻ Legenda mudou depois da dublagem"
     if output_path(video, suffix).exists():
         return "✔ Dublado"
-    if video.with_name(video.stem + ".pt-BR.srt").exists():
+    if existing_translation(video):
         return "Traduzido"
     if existing_transcript(video):
         return "Transcrito"
@@ -47,7 +53,9 @@ class BatchThread(QThread):
         for row, video in self.jobs:
             if self.stop_requested:
                 break
-            if self.skip_done and output_path(video, self.options.output_suffix).exists():
+            suffix = self.options.output_suffix
+            outdated = self.options.reuse_translation and dub_is_outdated(video, suffix)
+            if self.skip_done and output_path(video, suffix).exists() and not outdated:
                 self.item_skipped.emit(row, "Já dublado")
                 continue
             self.item_started.emit(row)
@@ -67,6 +75,26 @@ class BatchThread(QThread):
                 self.item_failed.emit(row, str(exc))
 
 
+class CheckThread(QThread):
+    """Confere os vídeos já dublados com os originais (duração, imagem e áudio)."""
+
+    checked = Signal(int, str)  # linha, problema ("" = certo)
+
+    def __init__(self, jobs: list[tuple[int, Path]], suffix: str):
+        super().__init__()
+        self.jobs, self.suffix = jobs, suffix
+
+    def run(self):
+        for row, video in self.jobs:
+            if self.isInterruptionRequested():
+                break
+            try:
+                problem = check_dub(video, output_path(video, self.suffix)) or ""
+            except Exception as exc:
+                problem = str(exc)
+            self.checked.emit(row, problem)
+
+
 class BatchDialog(QDialog):
     def __init__(self, settings: Settings, parent=None, folder: Path | None = None, gemini_key: str = ""):
         super().__init__(parent)
@@ -75,6 +103,8 @@ class BatchDialog(QDialog):
         self.settings = settings
         self.videos: list[Path] = []
         self.thread: BatchThread | None = None
+        self.check_thread: CheckThread | None = None
+        self.problems = 0
         self.started_at = 0.0
         self.finished_count = 0
 
@@ -118,6 +148,12 @@ class BatchDialog(QDialog):
         self.skip_done.setChecked(settings.batch_skip_done)
         self.reuse = QCheckBox("Reaproveitar transcrições")
         self.reuse.setChecked(settings.batch_reuse_transcript)
+        self.reuse_translation = QCheckBox("Dublar a legenda PT-BR já existente")
+        self.reuse_translation.setToolTip(
+            "Marcado: a aula.pt-BR.srt que já existe (revisada ou não) é dublada como está.\n"
+            "Desmarcado: traduz tudo de novo e guarda a legenda anterior numa cópia .bak."
+        )
+        self.reuse_translation.setChecked(settings.batch_reuse_translation)
         self.chess = QCheckBox("Vídeo de xadrez")
         self.chess.setChecked(settings.chess_mode)
         options.addWidget(QLabel("Tradução"), 0, 0)
@@ -129,7 +165,8 @@ class BatchDialog(QDialog):
         options.addWidget(self.skip_done, 1, 1)
         options.addWidget(self.reuse, 1, 3)
         options.addWidget(self.chess, 1, 5)
-        options.addWidget(self.gemini_key, 2, 1, 1, 5)
+        options.addWidget(self.reuse_translation, 2, 1, 1, 3)
+        options.addWidget(self.gemini_key, 3, 1, 1, 5)
         options.setColumnStretch(1, 2)
         options.setColumnStretch(3, 2)
         layout.addLayout(options)
@@ -176,6 +213,10 @@ class BatchDialog(QDialog):
         self.open_folder = QPushButton("Abrir pasta")
         self.open_folder.clicked.connect(lambda: QDesktopServices.openUrl(QUrl.fromLocalFile(self.folder_edit.text())))
         buttons.addWidget(self.open_folder)
+        self.check_button = QPushButton("Conferir dublados")
+        self.check_button.setToolTip("Compara cada vídeo dublado com o original: duração, imagem e áudio")
+        self.check_button.clicked.connect(self.check_dubs)
+        buttons.addWidget(self.check_button)
         buttons.addStretch()
         self.stop_button = QPushButton("Parar após o atual")
         self.stop_button.setObjectName("danger")
@@ -256,6 +297,7 @@ class BatchDialog(QDialog):
             engine=self.engine.currentData(), gemini_key=self.gemini_key.text(), gemini_model=s.gemini_model,
             chess=self.chess.isChecked(), voice=self.voice.currentData(), speed=s.speed,
             original_volume=self.original_volume.value() / 100, reuse_transcript=self.reuse.isChecked(),
+            reuse_translation=self.reuse_translation.isChecked(),
             output_suffix=s.output_suffix,
             timing={"use_pauses": s.use_pauses, "gap_seconds": s.gap_seconds,
                     "tail_seconds": s.tail_seconds, "max_voice_speed": s.max_voice_speed},
@@ -288,6 +330,42 @@ class BatchDialog(QDialog):
         self._log(f"Iniciando {len(jobs)} vídeo(s).")
         self.thread.start()
 
+    # ---------- conferência ----------
+    def check_dubs(self):
+        jobs = [(row, video) for row, video in enumerate(self.videos)
+                if output_path(video, self.settings.output_suffix).exists()]
+        if not jobs:
+            QMessageBox.information(self, "Conferir dublados", "Ainda não há vídeos dublados nesta pasta.")
+            return
+        self.problems = 0
+        self._set_running(True)
+        self.stop_button.setEnabled(False)
+        self.overall.setRange(0, len(jobs))
+        self.overall.setValue(0)
+        self.finished_count = 0
+        self._log(f"Conferindo {len(jobs)} vídeo(s) dublado(s).")
+        self.check_thread = CheckThread(jobs, self.settings.output_suffix)
+        self.check_thread.checked.connect(self._checked)
+        self.check_thread.finished.connect(self._check_finished)
+        self.check_thread.start()
+
+    def _checked(self, row: int, problem: str):
+        if problem:
+            self.problems += 1
+            self._state(row, f"✖ {problem}")
+            self.table.item(row, COL_CHECK).setCheckState(Qt.Checked)
+            self._log(f"✖ {self._name(row)}: {problem}")
+        else:
+            self._state(row, describe(self.videos[row], self.settings.output_suffix))
+        self._advance()
+
+    def _check_finished(self):
+        self._log(f"Conferência: {self.finished_count} vídeo(s), {self.problems} com problema."
+                  + (" Desmarque “Pular os já dublados” para refazer os marcados." if self.problems else ""))
+        self._set_running(False)
+        self._update_summary()
+        self.check_thread = None
+
     def request_stop(self):
         if self.thread:
             self.thread.stop_requested = True
@@ -296,8 +374,10 @@ class BatchDialog(QDialog):
 
     def _set_running(self, running: bool):
         self.start_button.setEnabled(not running)
+        self.check_button.setEnabled(not running)
         self.stop_button.setEnabled(running)
-        for widget in (self.engine, self.voice, self.original_volume, self.skip_done, self.reuse, self.chess,
+        for widget in (self.engine, self.voice, self.original_volume, self.skip_done, self.reuse,
+                       self.reuse_translation, self.chess,
                        self.folder_edit, self.gemini_key):
             widget.setEnabled(not running)
 
@@ -363,4 +443,7 @@ class BatchDialog(QDialog):
                 return
             self.request_stop()
             self.thread.wait()
+        if self.check_thread and self.check_thread.isRunning():
+            self.check_thread.requestInterruption()
+            self.check_thread.wait()
         event.accept()

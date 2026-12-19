@@ -73,6 +73,35 @@ As `correcoes_automaticas` do `glossario_xadrez.json` têm prioridade sobre as i
 Na janela do glossário, aba **Importadas**, dá para desmarcar uma regra importada
 que atrapalhe (fica em `importadas_desativadas`) ou reimportar o arquivo.
 
+## Revisar a legenda antes de dublar
+
+A dublagem lê exatamente o texto de `aula.pt-BR.srt`. O caminho recomendado é:
+traduzir, revisar e só então dublar.
+
+- **Ferramentas → Revisar legenda…** (Ctrl+R): original e tradução lado a lado, com a
+  tradução editável e avisos do que conferir primeiro: casas diferentes do original,
+  notação em inglês, sobras de inglês, português de Portugal, falas longas demais para o
+  tempo e falas que o WhisperX pode ter inventado. F4 vai ao próximo aviso, F5 toca o
+  trecho no player, Ctrl+S salva. *Remover / manter fala* tira uma fala inventada das duas legendas.
+- **Exportar pacote de revisão por IA…**: para uma pasta de aulas, grava tabelas
+  (`tabelas/`), as instruções com o seu glossário (`INSTRUCOES.md`) e o lugar das respostas
+  (`respostas/`). Nada é enviado pelo programa: você entrega a pasta à IA que quiser.
+- **Importar revisão da IA…**: mostra o que vai mudar e aplica as respostas. Uma aula só é
+  aplicada com todas as partes respondidas, e se a legenda não mudou depois da exportação.
+
+A revisão não se perde: a fila dubla a legenda PT-BR que já existe, sem traduzir de novo
+(opção **Dublar a legenda PT-BR já existente**), e tudo que substitui uma legenda guarda a
+anterior em `.bak`, `.bak2`... Se a legenda mudar depois da dublagem, a fila mostra
+"↻ Legenda mudou" e refaz essa aula. O vídeo dublado antigo só é trocado depois que o novo
+fica pronto e é conferido; **Conferir dublados** compara todos com os originais.
+
+Pela linha de comando:
+
+    .venv\Scripts\python.exe ferramentas\revisar_legendas.py avisos "PASTA"
+    .venv\Scripts\python.exe ferramentas\revisar_legendas.py exportar "PASTA" "PACOTE"
+    .venv\Scripts\python.exe ferramentas\revisar_legendas.py importar "PACOTE" --gravar
+    .venv\Scripts\python.exe ferramentas\revisar_legendas.py conferir "PASTA"
+
 ## Menus e janelas
 
 - **Arquivo**: abrir vídeo (Ctrl+O), pasta de aulas (Ctrl+Shift+O), legenda (Ctrl+L).

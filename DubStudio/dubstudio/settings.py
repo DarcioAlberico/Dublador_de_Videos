@@ -62,6 +62,7 @@ class Settings:
     # Lote (dublar pasta)
     batch_skip_done: bool = True
     batch_reuse_transcript: bool = True
+    batch_reuse_translation: bool = True   # dubla a legenda PT-BR que já existe, sem traduzir de novo
     batch_original_volume: int = 0
     output_suffix: str = "_DUBLADO"
     # Geral

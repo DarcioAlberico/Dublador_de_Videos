@@ -80,19 +80,26 @@ def language_code(tag: str) -> str:
     return re.split(r"[-_]", tag.strip())[0].lower()
 
 
+def find_original(translated: str | Path) -> tuple[Path, str] | None:
+    """A legenda original ao lado de ``aula.pt-BR.srt`` e o idioma dela."""
+    translated = Path(translated)
+    stem, _, tag = translated.name[: -len(".srt")].rpartition(".")
+    if not stem or tag.lower() not in TRANSLATION_TAGS:
+        return None
+    for original in sorted(translated.parent.glob(f"{glob_escape(stem)}.*.srt")):
+        other = original.name[len(stem) + 1 : -len(".srt")]
+        if "." not in other and other.lower() not in TRANSLATION_TAGS:
+            return original, language_code(other)
+    return None
+
+
 def find_subtitle_pairs(folder: str | Path) -> list[tuple[Path, Path, str]]:
     """``(original, traduzida, idioma de origem)`` de cada aula com as duas legendas."""
     found = []
     for translated in sorted(Path(folder).rglob("*.srt")):
-        stem, _, tag = translated.name[: -len(".srt")].rpartition(".")
-        if not stem or tag.lower() not in TRANSLATION_TAGS:
-            continue
-        for original in sorted(translated.parent.glob(f"{glob_escape(stem)}.*.srt")):
-            other = original.name[len(stem) + 1 : -len(".srt")]
-            if "." in other or other.lower() in TRANSLATION_TAGS:
-                continue
-            found.append((original, translated, language_code(other)))
-            break
+        match = find_original(translated)
+        if match:
+            found.append((match[0], translated, match[1]))
     return found
 
 
