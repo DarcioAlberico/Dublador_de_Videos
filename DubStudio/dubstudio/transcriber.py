@@ -7,7 +7,7 @@ from pathlib import Path
 from typing import Callable
 
 from .chess_terms import whisper_prompt
-from .subtitles import Cue, save_srt
+from .subtitles import Cue, backup_subtitle, save_srt
 
 
 def _words(text: str) -> list[str]:
@@ -49,6 +49,9 @@ def collapse_loops(text: str) -> str:
     return ", ".join(out) + end
 
 
+ECHO_SILENCE = 3.0  # segundos de silêncio em volta de uma fala curta para ela contar como eco da dica
+
+
 def drop_prompt_echoes(cues: list[Cue], hint: str | None) -> list[Cue]:
     """Tira falas em que o WhisperX só repetiu a dica de vocabulário (acontece em trechos de silêncio).
 
@@ -63,13 +66,19 @@ def drop_prompt_echoes(cues: list[Cue], hint: str | None) -> list[Cue]:
     vocabulary = set(hint_words)
     openings = {tuple(_words(sentence)[:2]) for sentence in re.split(r"[.:]", hint) if len(_words(sentence)) >= 2}
     kept = []
-    for cue in cues:
+    for n, cue in enumerate(cues):
         words = _words(cue.text)
         echo = bool(words) and (
             # Pedaço da dica com 3+ palavras ("Moves like e4"); um lance sozinho ("e4.", "Qxd5.") é fala de verdade.
             (len(words) >= 3 and " ".join(words) in joined)
             or (tuple(words[:2]) in openings and sum(w in vocabulary for w in words) >= 0.75 * len(words))
         )
+        if echo and len(words) <= 3:
+            # Fala curta ("Chess lesson.", "Apertura Italiana.") só é eco se vier isolada num silêncio;
+            # colada nas falas vizinhas é o professor falando de verdade.
+            before = cue.start - cues[n - 1].end if n > 0 else float("inf")
+            after = cues[n + 1].start - cue.end if n + 1 < len(cues) else float("inf")
+            echo = max(before, after) >= ECHO_SILENCE
         if not echo:
             kept.append(cue)
     return kept
@@ -131,6 +140,7 @@ def transcribe(
     cues = [Cue(float(s["start"]), float(s["end"]), str(s["text"]).strip()) for s in result["segments"] if str(s["text"]).strip()]
     cues = [Cue(c.start, c.end, collapse_loops(c.text)) for c in drop_prompt_echoes(cues, hint)]
     output = video.with_suffix(".srt")
+    backup_subtitle(output)  # pode ser uma legenda que veio com o vídeo
     save_srt(cues, output)
     percent(100)
     return output, detected_language

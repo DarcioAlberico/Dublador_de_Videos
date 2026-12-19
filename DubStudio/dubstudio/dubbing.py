@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import os
 import tempfile
 from dataclasses import dataclass
 from pathlib import Path
@@ -9,7 +10,7 @@ import numpy as np
 import soundfile as sf
 
 from .chess_terms import speakable
-from .media import duration as media_duration, executable, mux_dub, run
+from .media import check_dub, duration as media_duration, executable, mux_dub, run
 from .subtitles import Cue, load_subtitles
 
 
@@ -103,6 +104,21 @@ def _fit_audio(audio: np.ndarray, available: float, temp: Path, index: int) -> n
     return data[:maximum]
 
 
+def replace_output(video: Path, fresh: Path, output: Path) -> Path:
+    """Troca o vídeo dublado antigo pelo novo, só depois de conferir o novo."""
+    problem = check_dub(video, fresh)
+    if problem:
+        raise RuntimeError(f"O vídeo dublado saiu com problema: {problem}. O arquivo para conferir é {fresh.name}.")
+    try:
+        os.replace(fresh, output)
+    except PermissionError as exc:
+        raise RuntimeError(
+            f"{output.name} está aberto em outro programa. A dublagem nova ficou em {fresh.name}: "
+            "feche o vídeo e renomeie o arquivo."
+        ) from exc
+    return output
+
+
 def dub(
     video: Path, subtitle: Path, output: Path, voice: str, speed: float, original_volume: float,
     progress: Callable[[str, int], None], chess: bool = False, timing: Timing | dict | None = None,
@@ -138,6 +154,9 @@ def dub(
         speech = temp / "dublagem.wav"
         sf.write(speech, timeline, SAMPLE_RATE, subtype="PCM_16")
         progress("Mesclando a dublagem com o vídeo…", 94)
-        mux_dub(video, speech, output, original_volume, lambda ratio: progress("Montando imagem e áudio…", 94 + round(ratio * 6)))
+        # Nunca grava por cima do vídeo dublado que já existe: se algo falhar no meio, o antigo continua inteiro.
+        fresh = output.with_name(f"{output.stem}.novo{output.suffix}")
+        mux_dub(video, speech, fresh, original_volume, lambda ratio: progress("Montando imagem e áudio…", 94 + round(ratio * 6)))
+    replace_output(video, fresh, output)
     progress("Dublagem concluída.", 100)
     return output

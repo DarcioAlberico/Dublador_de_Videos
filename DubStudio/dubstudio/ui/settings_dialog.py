@@ -200,10 +200,13 @@ class SettingsDialog(QDialog):
         self.batch_skip_done.setChecked(s.batch_skip_done)
         self.batch_reuse = QCheckBox("Reaproveitar transcrição já existente (aula.en.srt)")
         self.batch_reuse.setChecked(s.batch_reuse_transcript)
+        self.batch_reuse_translation = QCheckBox("Dublar a legenda PT-BR já existente, sem traduzir de novo")
+        self.batch_reuse_translation.setChecked(s.batch_reuse_translation)
         self.batch_original_volume = QSpinBox(minimum=0, maximum=100, value=s.batch_original_volume, suffix=" %")
         self.output_suffix = QLineEdit(s.output_suffix)
         form.addRow("", self.batch_skip_done)
         form.addRow("", self.batch_reuse)
+        form.addRow("", self.batch_reuse_translation)
         form.addRow("Áudio original ao fundo", self.batch_original_volume)
         form.addRow("Sufixo do arquivo", self.output_suffix)
         form.addRow("", _note("Aula.mp4 vira Aula_DUBLADO.mp4. Vídeos com este sufixo não entram na fila."))
@@ -227,6 +230,7 @@ class SettingsDialog(QDialog):
             tail_seconds=round(self.tail_seconds.value(), 2),
             batch_skip_done=self.batch_skip_done.isChecked(),
             batch_reuse_transcript=self.batch_reuse.isChecked(),
+            batch_reuse_translation=self.batch_reuse_translation.isChecked(),
             batch_original_volume=self.batch_original_volume.value(),
             output_suffix=self.output_suffix.text().strip() or "_DUBLADO",
         ).clamp()
@@ -239,7 +243,7 @@ class SettingsDialog(QDialog):
         for name in ("speed", "original_volume", "player_volume", "max_voice_speed", "gap_seconds",
                      "tail_seconds", "batch_original_volume"):
             getattr(self, name).setValue(getattr(fresh, name).value())
-        for name in ("chess_mode", "use_pauses", "batch_skip_done", "batch_reuse"):
+        for name in ("chess_mode", "use_pauses", "batch_skip_done", "batch_reuse", "batch_reuse_translation"):
             getattr(self, name).setChecked(getattr(fresh, name).isChecked())
         self.gemini_model.setText(fresh.gemini_model.text())
         self.output_suffix.setText(fresh.output_suffix.text())

@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import re
+import shutil
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -59,6 +60,25 @@ def format_srt_time(seconds: float) -> str:
     m, ms = divmod(ms, 60_000)
     s, ms = divmod(ms, 1000)
     return f"{h:02d}:{m:02d}:{s:02d},{ms:03d}"
+
+
+def backup_subtitle(path: str | Path) -> Path | None:
+    """Guarda uma cópia da legenda antes de sobrescrevê-la: ``aula.pt-BR.srt.bak``, ``.bak2``, ``.bak3``...
+
+    Uma cópia anterior nunca é perdida; se a última já for igual ao arquivo, ela mesma é devolvida.
+    """
+    path = Path(path)
+    if not path.exists():
+        return None
+    content, number = path.read_bytes(), 1
+    while True:
+        target = path.with_name(f"{path.name}.bak{number if number > 1 else ''}")
+        if not target.exists():
+            shutil.copy2(path, target)
+            return target
+        if target.read_bytes() == content:
+            return target
+        number += 1
 
 
 def save_srt(cues: list[Cue], path: str | Path) -> Path:
